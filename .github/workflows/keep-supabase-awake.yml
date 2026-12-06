@@ -1,0 +1,30 @@
+# Supabase pauses free projects after about a week without use.
+# While paused, the labels' scan links stop working.
+# This sends one read-only request twice a week so the project stays awake.
+# The key is the publishable key that index.html already carries; RLS keeps every row private.
+name: Keep Supabase awake
+
+on:
+  schedule:
+    - cron: "23 6 * * 1,4"   # Mondays and Thursdays, 06:23 UTC
+  workflow_dispatch: {}        # "Run workflow" button for a manual check
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SB_URL: https://wbbiziitqxosazvjupmt.supabase.co
+      SB_KEY: sb_publishable_Z1n00w5SO0TsS3dNLHI61Q_8xefN5u0
+    steps:
+      - name: Read-only request to the memories table
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" --retry 3 --retry-delay 20 \
+            "$SB_URL/rest/v1/memories?select=id&limit=1" -H "apikey: $SB_KEY")
+          echo "Supabase answered HTTP $code"
+          if [ "$code" != "200" ]; then
+            echo "::error::Supabase did not answer 200. The project may be paused: restore it in the Supabase dashboard."
+            exit 1
+          fi
