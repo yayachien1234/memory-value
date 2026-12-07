@@ -73,6 +73,7 @@ h2 { font-size: 26px; }
 .shutter.recording::after { width: 28px; height: 28px; border-radius: 6px; background: var(--rec); }
 .shutter[disabled] { opacity: .4; }
 .hint { margin: 0; font-size: 15px; text-shadow: 0 1px 6px rgba(0,0,0,.6); text-align: center; }
+.hint.which { font-size: 11px; opacity: .6; }   /* which reader and which version is scanning, while the scanner is being tuned */
 #liveWave { position: absolute; left: 6%; right: 6%; width: 88%; height: 90px; bottom: calc(env(safe-area-inset-bottom, 0px) + 190px); }
 .count { font-family: var(--mono); font-size: 15px; color: var(--rec); }
 .frame { position: absolute; left: 6%; right: 6%; top: 18%; height: 52%; border-radius: 14px; outline: 1.5px solid rgba(243,244,246,.85); box-shadow: 0 0 0 100vmax rgba(13,15,19,.35); pointer-events: none; }
@@ -152,6 +153,7 @@ details summary { cursor: pointer; font-weight: 500; }
   <div class="codebox" id="codeBox"></div>
   <div class="bottom gutter">
     <p class="hint" id="scanHint">Fill the frame with the label, upright or sideways.</p>
+    <p class="hint which" id="scanWhich"></p>
   </div>
 </section>
 
@@ -1107,6 +1109,7 @@ function band(video, turn) {
 // give strong left-right edges and almost no up-down ones (the dotted photo has both, the words
 // are too short), so each pixel scores |dx| - |dy|, the score is smeared along the code, and the
 // box is grown round the strongest patch. Tried both ways round, for a label upright or sideways.
+const SCANNER_VERSION = "v3";                                    // shown under the hint, to tell a cached page from a new one
 const small = document.createElement("canvas");
 function smear(src, dst, w, h, r, alongRows) {                    // moving average along rows or columns
   const len = alongRows ? w : h, lines = alongRows ? h : w, step = alongRows ? 1 : w, next = alongRows ? w : 1;
@@ -1188,7 +1191,15 @@ async function scanLoop() {
     if (video.readyState >= 2) {
       if (native) {
         // the dotted photo can look like a stray barcode too, so look through every hit for the 12 digits
+        const t = tick++;
         try { const hits = await native.detect(video); if (hits.length) text = hits.map((h) => h.rawValue).join(" "); } catch { /* next frame */ }
+        // not in the whole picture: find the code and hand the phone's reader just the code and its margin
+        if (!/\d{12}/.test((text || "").replace(/\s/g, ""))) {
+          try {
+            const box = locateCode(video); showBox(video, box);
+            if (box) { const hits = await native.detect(codeCrop(video, box, CROPS[t % CROPS.length])); if (hits.length) text = hits.map((h) => h.rawValue).join(" "); }
+          } catch { /* next frame */ }
+        }
       } else if (zx) {
         const t = tick++;
         try {
@@ -1341,6 +1352,7 @@ async function show(next) {
     try {
       await startCamera($("scanVideo"), false);
       await readers();
+      $("scanWhich").textContent = `scanner ${SCANNER_VERSION} · ${native ? "phone's own reader" : zx ? "ZXing reader" : "no reader"}`;
       scanning = true; scanLoop();
     } catch (e) { cameraError(e, $("scanHint")); }
   } else if (next === "library") {
