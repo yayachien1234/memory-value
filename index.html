@@ -776,7 +776,9 @@ function openSheet() {
 }
 function closeSheet() {
   $("sheet").hidden = true;
-  $("sheetBody").querySelectorAll("video").forEach((v) => v.pause());
+  // let go of each video, not only pause it: a phone has few video decoders, and paused ones kept
+  // piling up scan after scan beside the camera
+  $("sheetBody").querySelectorAll("video").forEach((v) => { v.pause(); v.removeAttribute("src"); v.load(); });
 }
 function settings() { return { dpi: +store.get("dpi", "203"), bgStyle: store.get("bg", "dots"), code: store.get("code", "c128-thick"), rightMm: +store.get("right", "2") }; }
 const BG_STYLES = [["dots", "Dots"], ["local", "Detail"], ["balanced", "Bold"], ["solid", "Original"]];
@@ -1055,6 +1057,7 @@ async function play(row, via) {
   const actions = el("div", { class: "actions" });
   body.append(head, vidBox, note, dl, label, actions);
   const [v, l, p] = await Promise.all([signed(row.video_path), signed(row.label_path), signed(row.photo_path)]);
+  if ($("sheet").hidden || !body.isConnected) return;               // closed (or another memory opened) while it loaded
   if (v) vid.src = v; else say(note, "This memory has no video.", true);
   if (p && !turned) vid.poster = p;                                  // the photo is already upright; a turned video is not
   else if (!p && l) vid.poster = l;                                  // a sound-only memory from the Pi: show its label while it plays
@@ -1109,7 +1112,7 @@ function band(video, turn) {
 // give strong left-right edges and almost no up-down ones (the dotted photo has both, the words
 // are too short), so each pixel scores |dx| - |dy|, the score is smeared along the code, and the
 // box is grown round the strongest patch. Tried both ways round, for a label upright or sideways.
-const SCANNER_VERSION = "v3";                                    // shown under the hint, to tell a cached page from a new one
+const SCANNER_VERSION = "v4";                                    // shown under the hint, to tell a cached page from a new one
 const small = document.createElement("canvas");
 function smear(src, dst, w, h, r, alongRows) {                    // moving average along rows or columns
   const len = alongRows ? w : h, lines = alongRows ? h : w, step = alongRows ? 1 : w, next = alongRows ? w : 1;
@@ -1183,10 +1186,14 @@ function showBox(video, box) {
   Object.assign(el.style, { left: `${ox + box.x * s - pad}px`, top: `${oy + box.y * s - pad}px`, width: `${box.w * s + 2 * pad}px`, height: `${box.h * s + 2 * pad}px` });
   el.classList.add("on");
 }
+// Only one loop at a time: each new one ends the one before, which had kept running beside it after
+// a scan or a trip away from the page, the two sharing (and spoiling) the same canvases.
+let scanRun = 0;
 async function scanLoop() {
-  const video = $("scanVideo"), turns = [0, 90, 3, -3, 90, 6, -6];
+  const run = ++scanRun, video = $("scanVideo"), turns = [0, 90, 3, -3, 90, 6, -6];
   let tick = 0;
-  while (scanning) {
+  while (scanning && run === scanRun) {
+    if (tick % 20 === 0) $("scanWhich").textContent = `scanner ${SCANNER_VERSION} · ${native ? "phone's own reader" : zx ? "ZXing reader" : "no reader"} · ${video.videoWidth}×${video.videoHeight}`;
     let text = null;
     if (video.readyState >= 2) {
       if (native) {
@@ -1212,6 +1219,7 @@ async function scanLoop() {
         } catch { /* nothing in this frame */ }
       }
     }
+    if (!scanning || run !== scanRun) return;                        // stopped or replaced while this frame was read
     const id = text && (/\d{12}/.exec(text.replace(/\s/g, "")) || [])[0];
     if (id) { await found(id); return; }
     await new Promise((r) => setTimeout(r, native ? 90 : 160));
@@ -1228,10 +1236,12 @@ async function found(id) {
     setTimeout(() => { if (view === "scan") { say($("scanHint"), "Fill the frame with the label, upright or sideways."); scanning = true; scanLoop(); } }, 2500);
     return;
   }
-  await play(data, "Scanned");
+  // watch for the sheet closing before it opens, so closing it while the memory still loads
+  // starts scanning again too (it used to be missed, and the scanner then stood still)
   const resume = () => { if (view === "scan") { scanning = true; scanLoop(); } };
   const watch = new MutationObserver(() => { if ($("sheet").hidden) { watch.disconnect(); resume(); } });
   watch.observe($("sheet"), { attributes: true, attributeFilter: ["hidden"] });
+  await play(data, "Scanned");
 }
 
 // ---------------------------------------------------------------- library
@@ -1352,7 +1362,6 @@ async function show(next) {
     try {
       await startCamera($("scanVideo"), false);
       await readers();
-      $("scanWhich").textContent = `scanner ${SCANNER_VERSION} · ${native ? "phone's own reader" : zx ? "ZXing reader" : "no reader"}`;
       scanning = true; scanLoop();
     } catch (e) { cameraError(e, $("scanHint")); }
   } else if (next === "library") {
