@@ -50,6 +50,7 @@ h2 { font-size: 26px; }
 #auth { min-height: 100%; display: grid; place-content: center; gap: 22px; max-width: 26rem; margin: 0 auto; padding-block: 40px; }
 #auth form { display: grid; gap: 14px; }
 #auth .pair { display: flex; gap: 10px; flex-wrap: wrap; }
+#auth .guestdoor { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 20px; }
 
 /* camera views */
 .cam { position: fixed; inset: 0; }
@@ -130,6 +131,10 @@ details summary { cursor: pointer; font-weight: 500; }
     </div>
     <p class="status" id="authStatus" role="status" aria-live="polite"></p>
   </form>
+  <div class="guestdoor">
+    <button class="btn ghost" type="button" id="asGuest">Continue as a guest</button>
+    <p class="status">Scan a label to watch its memory, or try the camera and see the label it makes. Nothing a guest makes is saved.</p>
+  </div>
 </section>
 
 <!-- capture -->
@@ -214,6 +219,7 @@ details summary { cursor: pointer; font-weight: 500; }
   <button class="tab" data-view="capture" type="button">Capture</button>
   <button class="tab" data-view="scan" type="button">Scan</button>
   <button class="tab" data-view="library" type="button">Library</button>
+  <button class="tab" data-view="auth" type="button" hidden>Sign in</button>
 </nav>
 
 <script>
@@ -231,6 +237,7 @@ const store = {
   set(k, v) { try { localStorage.setItem("mv." + k, v); } catch { /* private mode */ } },
 };
 let user = null;
+let guest = false;   // a visitor without an account: scan any label, try the camera, never see the library or save
 let view = null;
 
 function say(el, msg, err = false) { el.textContent = msg; el.classList.toggle("err", err); }
@@ -800,7 +807,11 @@ async function review(m) {
   const vidBox = upright(vid, m.rotate);
   const save = el("button", { class: "btn", type: "button" }, "Save memory");
   const status = el("p", { class: "status", role: "status", "aria-live": "polite" });
-  const actions = el("div", { class: "actions" }); actions.append(save);
+  const actions = el("div", { class: "actions" });
+  // a guest's label is only a try-out: it can be printed or kept as a picture, but nothing is saved,
+  // so scanning it later finds nothing
+  if (guest) say(status, "Guest preview: this label is not saved, so scanning it will not open anything.");
+  else actions.append(save);
   // how the photo turns into black and white, switchable before saving
   const styles = el("div", { class: "actions", role: "group", "aria-label": "Photo style" });
   const styleButtons = BG_STYLES.map(([key, name]) => {
@@ -831,6 +842,7 @@ async function review(m) {
   const render = async () => {
     current = await drawLabel({ ...m, place: place.value, ...settings() });
     img.src = current.label.toDataURL();
+    if (guest) actions.replaceChildren(...labelButtons(m.id, current));
   };
   await render();
   place.addEventListener("change", () => { store.set("place", place.value.trim().toUpperCase()); showPlace(); render(); });
@@ -1056,7 +1068,9 @@ async function play(row, via) {
   const label = el("img", { class: "labelimg", alt: "This memory's label" });
   const actions = el("div", { class: "actions" });
   body.append(head, vidBox, note, dl, label, actions);
-  const [v, l, p] = await Promise.all([signed(row.video_path), signed(row.label_path), signed(row.photo_path)]);
+  // a guest's memory arrives with its links already made; the owner's are made here
+  const [v, l, p] = row.urls ? [row.urls.video, row.urls.label, row.urls.photo]
+    : await Promise.all([signed(row.video_path), signed(row.label_path), signed(row.photo_path)]);
   if ($("sheet").hidden || !body.isConnected) return;               // closed (or another memory opened) while it loaded
   if (v) vid.src = v; else say(note, "This memory has no video.", true);
   if (p && !turned) vid.poster = p;                                  // the photo is already upright; a turned video is not
@@ -1229,10 +1243,12 @@ async function found(id) {
   scanning = false;
   $("scanFrame").classList.add("found");
   try { navigator.vibrate && navigator.vibrate(60); } catch { /* optional */ }
-  const { data, error } = await sb.from("memories").select("*").eq("id", id).maybeSingle();
+  let data = null, error = null;
+  if (guest) ({ data, error } = await guestMemory(id));
+  else ({ data, error } = await sb.from("memories").select("*").eq("id", id).maybeSingle());
   $("scanFrame").classList.remove("found"); showBox(null, null);
   if (error || !data) {
-    say($("scanHint"), `${prettyId(id)} is not in your library.`, true);
+    say($("scanHint"), error && guest ? error.message : guest ? `No memory has the code ${prettyId(id)}.` : `${prettyId(id)} is not in your library.`, true);
     setTimeout(() => { if (view === "scan") { say($("scanHint"), "Fill the frame with the label, upright or sideways."); scanning = true; scanLoop(); } }, 2500);
     return;
   }
@@ -1242,6 +1258,22 @@ async function found(id) {
   const watch = new MutationObserver(() => { if ($("sheet").hidden) { watch.disconnect(); resume(); } });
   watch.observe($("sheet"), { attributes: true, attributeFilter: ["hidden"] });
   await play(data, "Scanned");
+}
+// A guest cannot read the table. The guest-memory function on Supabase opens exactly the one
+// memory whose code was scanned, with links that last an hour; it cannot list anything.
+async function guestMemory(id) {
+  try {
+    const r = await fetch(`${SB_URL}/functions/v1/guest-memory`, {
+      method: "POST", headers: { "Content-Type": "application/json", apikey: SB_KEY }, body: JSON.stringify({ code: id }),
+    });
+    if (r.status === 404) return { data: null, error: new Error("The guest door is not open yet (the guest-memory function is missing).") };
+    if (r.status === 401) return { data: null, error: new Error("The guest door is locked: turn off Verify JWT for guest-memory.") };
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok) return { data: null, error: new Error(out.error || out.message || `The memory could not be opened (HTTP ${r.status}).`) };
+    return { data: out.found ? { ...out.memory, urls: out.urls } : null, error: null };
+  } catch (e) {
+    return { data: null, error: new Error("The memory could not be reached: check the connection.") };
+  }
 }
 
 // ---------------------------------------------------------------- library
@@ -1348,13 +1380,21 @@ $("signUp").addEventListener("click", async () => {
 
 // ---------------------------------------------------------------- views
 async function show(next) {
+  if (guest && next === "library") next = "scan";                     // the library stays closed to guests
   view = next;
   closeSheet();
   scanning = false; stopCamera();
   for (const v of ["auth", "capture", "scan", "library"]) $(v).hidden = v !== next;
   $("tabs").hidden = next === "auth";
-  document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-current", t.dataset.view === next ? "page" : "false"));
-  if (next !== "auth") try { history.replaceState(null, "", "#" + next); } catch { /* optional */ }
+  document.querySelectorAll(".tab").forEach((t) => {
+    t.setAttribute("aria-current", t.dataset.view === next ? "page" : "false");
+    if (t.dataset.view === "library") t.hidden = guest;             // a guest gets "Sign in" in its place
+    if (t.dataset.view === "auth") t.hidden = !guest;
+  });
+  try {
+    if (next !== "auth") history.replaceState(null, "", "#" + (guest ? "guest-" : "") + next);
+    else if (location.hash.startsWith("#guest")) history.replaceState(null, "", location.pathname + location.search);
+  } catch { /* optional */ }
   if (next === "capture") {
     showPlace(); watchTilt(false);
     try { await startCamera($("capVideo"), true); } catch (e) { cameraError(e, capHint); }
@@ -1368,17 +1408,30 @@ async function show(next) {
     loadLibrary();
   }
 }
-document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => show(t.dataset.view)));
+document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => {
+  if (t.dataset.view === "auth") guest = false;                       // a guest choosing to sign in
+  show(t.dataset.view);
+}));
+// guests come in through the button on the sign-in page, or straight from a link ending in #guest
+function enterGuest(next = "scan") { guest = true; show(next); }
+$("asGuest").addEventListener("click", () => enterGuest("scan"));
 document.addEventListener("visibilitychange", () => { if (document.hidden) { scanning = false; } else if (view === "scan" && $("sheet").hidden && stream) { scanning = true; scanLoop(); } });
 
 sb.auth.onAuthStateChange((_event, session) => {
   const was = user && user.id;
   user = session ? session.user : null;
-  if (!user) show("auth");
-  else if (was !== user.id) show(["capture", "scan", "library"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "capture");
+  const asked = location.hash.slice(1).replace(/^guest-?/, "");
+  if (user) {
+    guest = false;                                                    // signing in ends a guest visit
+    if (was !== user.id) show(["capture", "scan", "library"].includes(asked) ? asked : "capture");
+  } else if (guest) {
+    /* a guest stays where they are */
+  } else if (location.hash.startsWith("#guest")) {
+    enterGuest(asked === "capture" ? "capture" : "scan");
+  } else show("auth");
 });
 
-window.MV = { drawLabel, outlineFromPeaks, band };   // for testing the label and the reader on a computer
+window.MV = { drawLabel, outlineFromPeaks, band, review, found, guestMemory };   // for testing the label, the reader and the guest door on a computer
 </script>
 </body>
 </html>
