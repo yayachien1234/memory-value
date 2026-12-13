@@ -1126,7 +1126,7 @@ function band(video, turn) {
 // give strong left-right edges and almost no up-down ones (the dotted photo has both, the words
 // are too short), so each pixel scores |dx| - |dy|, the score is smeared along the code, and the
 // box is grown round the strongest patch. Tried both ways round, for a label upright or sideways.
-const SCANNER_VERSION = "v4";                                    // shown under the hint, to tell a cached page from a new one
+const SCANNER_VERSION = "v5";                                    // shown under the hint, to tell a cached page from a new one
 const small = document.createElement("canvas");
 function smear(src, dst, w, h, r, alongRows) {                    // moving average along rows or columns
   const len = alongRows ? w : h, lines = alongRows ? h : w, step = alongRows ? 1 : w, next = alongRows ? w : 1;
@@ -1244,9 +1244,11 @@ async function found(id) {
   $("scanFrame").classList.add("found");
   try { navigator.vibrate && navigator.vibrate(60); } catch { /* optional */ }
   let data = null, error = null;
+  if (guest) say($("scanHint"), `Found ${prettyId(id)}. Opening the memory…`);
   if (guest) ({ data, error } = await guestMemory(id));
   else ({ data, error } = await sb.from("memories").select("*").eq("id", id).maybeSingle());
   $("scanFrame").classList.remove("found"); showBox(null, null);
+  if (guest && !error && data) say($("scanHint"), "Fill the frame with the label, upright or sideways.");
   if (error || !data) {
     say($("scanHint"), error && guest ? error.message : guest ? `No memory has the code ${prettyId(id)}.` : `${prettyId(id)} is not in your library.`, true);
     setTimeout(() => { if (view === "scan") { say($("scanHint"), "Fill the frame with the label, upright or sideways."); scanning = true; scanLoop(); } }, 2500);
@@ -1258,6 +1260,21 @@ async function found(id) {
   const watch = new MutationObserver(() => { if ($("sheet").hidden) { watch.disconnect(); resume(); } });
   watch.observe($("sheet"), { attributes: true, attributeFilter: ["hidden"] });
   await play(data, "Scanned");
+}
+// The guest-memory function sleeps when nobody uses it, and waking it took about 2.6 s (measured
+// 13 Dec; awake it answers in 0.3-0.9 s). So it is woken as soon as a guest opens Scan, while the
+// label is still being aimed, and kept awake while they stay there. The made-up code below is in
+// no library, so the answer is only "not found".
+let warmTimer = null;
+function warmGuestDoor() {
+  clearTimeout(warmTimer);
+  if (!guest || view !== "scan") return;
+  if (!document.hidden) {
+    fetch(`${SB_URL}/functions/v1/guest-memory`, {
+      method: "POST", headers: { "Content-Type": "application/json", apikey: SB_KEY }, body: JSON.stringify({ code: "000000000000" }),
+    }).catch(() => { /* only a wake-up call */ });
+  }
+  warmTimer = setTimeout(warmGuestDoor, 60000);
 }
 // A guest cannot read the table. The guest-memory function on Supabase opens exactly the one
 // memory whose code was scanned, with links that last an hour; it cannot list anything.
@@ -1399,6 +1416,7 @@ async function show(next) {
     showPlace(); watchTilt(false);
     try { await startCamera($("capVideo"), true); } catch (e) { cameraError(e, capHint); }
   } else if (next === "scan") {
+    warmGuestDoor();                                                  // wake the guest door while the camera starts
     try {
       await startCamera($("scanVideo"), false);
       await readers();
