@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Using My Camera · Memory &amp; Value</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500&family=Jost:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  :root {
+    --ink: #17181a; --text: #43454a; --muted: #7a7c80; --rule: #d9dbe0; --accent: #2350a8; --paper: #fbfbfa;
+    --display: "Bodoni Moda", Didot, Georgia, serif; --body: "Jost", "Futura", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--paper); color: var(--text); font-family: var(--body); -webkit-tap-highlight-color: transparent; }
+  #view { position: fixed; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+  #mem { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+  header { position: fixed; top: 0; left: 0; right: 0; padding: max(16px, env(safe-area-inset-top)) 20px 0; pointer-events: none; }
+  header .kicker { font-size: 12px; letter-spacing: 0.02em; color: var(--muted); }
+  header h1 { margin: 4px 0 0; font-family: var(--display); font-weight: 400; font-size: clamp(24px, 4.2vw, 40px); line-height: 1.08; color: var(--ink); }
+  .hint { margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .panel { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(14px, env(safe-area-inset-bottom)); width: min(640px, calc(100% - 24px));
+           background: rgba(255, 255, 255, 0.94); border: 1px solid var(--rule); border-radius: 14px; padding: 16px 18px 14px; backdrop-filter: blur(6px); }
+  .count { font-size: 12px; color: var(--accent); font-weight: 500; letter-spacing: 0.02em; }
+  .panel h2 { margin: 2px 0 6px; font-family: var(--display); font-weight: 400; font-size: 24px; line-height: 1.15; color: var(--ink); }
+  .panel p { margin: 0; font-size: 15px; line-height: 1.5; min-height: 3em; }
+  .row { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .dots { display: flex; gap: 5px; flex: 1; flex-wrap: wrap; }
+  .dots button { width: 9px; height: 9px; padding: 0; border-radius: 50%; border: 1px solid var(--muted); background: transparent; cursor: pointer; }
+  .dots button.on { background: var(--accent); border-color: var(--accent); }
+  .dots button.done { background: var(--muted); }
+  .btn { font: 500 14px var(--body); padding: 9px 16px; border-radius: 999px; border: 1px solid var(--ink); background: #fff; color: var(--ink); cursor: pointer; }
+  .btn.primary { background: var(--ink); color: #fff; }
+  .btn:disabled { opacity: 0.3; cursor: default; }
+  .tools { position: fixed; right: 16px; top: max(16px, env(safe-area-inset-top)); display: flex; gap: 8px; }
+  .tools .btn { font-size: 12px; padding: 6px 11px; border-color: var(--rule); color: var(--text); }
+  .tools .btn.on { border-color: var(--accent); color: var(--accent); }
+  .inset { position: fixed; right: 16px; bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--panel-h, 230px) + 10px); background: #fff;
+           border: 1px solid var(--rule); border-radius: 12px; padding: 8px 8px 6px; transition: opacity 0.3s; }
+  .inset canvas { display: block; width: 192px; height: 96px; border-radius: 4px; image-rendering: pixelated; background: #06070a; }
+  .inset div { margin-top: 4px; font-size: 11px; color: var(--muted); }
+  .inset.off { opacity: 0; pointer-events: none; }
+  .phoneInset { position: fixed; right: 16px; bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--panel-h, 230px) + 10px);
+                border: 5px solid #1d1e22; border-radius: 24px; background: transparent; transition: opacity 0.3s; box-shadow: 0 6px 24px rgba(0,0,0,0.18); }
+  .phoneInset canvas { display: block; width: var(--pw, 150px); height: var(--ph, 325px); border-radius: 19px; }
+  .phoneInset.off { opacity: 0; pointer-events: none; }
+  .credit { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--rule); font-size: 11px; line-height: 1.45; color: var(--muted); }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; font-size: 14px; color: var(--muted); }
+  @media (max-width: 560px) {
+    .phoneInset { right: 12px; border-width: 4px; border-radius: 18px; } .phoneInset canvas { border-radius: 14px; }
+    .panel h2 { font-size: 21px; } .panel p { font-size: 14px; }
+    .tools { top: auto; bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--panel-h, 230px) + 8px); left: 12px; right: auto; }
+    .inset { right: 12px; } .inset canvas { width: 144px; height: 72px; }
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<video id="mem" src="memory.mp4" muted playsinline loop preload="auto"></video>
+<div id="loading">Loading…</div>
+<header>
+  <div class="kicker">Memory &amp; Value · Jonathan Chien</div>
+  <h1>Using My Camera</h1>
+  <div class="hint">Drag to turn · pinch or scroll to zoom</div>
+</header>
+<div class="tools">
+  <button class="btn on" id="sound" aria-pressed="true">Sound on</button>
+</div>
+<div class="inset off" id="inset"><canvas id="insetCanvas" width="256" height="128"></canvas><div>On the camera’s screen</div></div>
+<div class="phoneInset off" id="phoneInset"></div>
+<div class="panel" id="panel">
+  <div class="count" id="count"></div>
+  <h2 id="title"></h2>
+  <p id="text"></p>
+  <div class="row">
+    <div class="dots" id="dots"></div>
+    <button class="btn" id="back">Back</button>
+    <button class="btn primary" id="next">Start</button>
+  </div>
+  <div class="credit">A real memory: its video, sound and label were made by my camera on 15 December 2026 at 00:04:16 in Kingston, and the screens show what the camera’s program and my website show. The shell is from my print files. The person, table, souvenir box and phone are simple stand-ins. This page: Claude, from my files.</div>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
+
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+const span = (T, a, b) => ease((T - a) / (b - a));
+
+// ---------- scene (millimetres, y up; the person faces -z) ----------
+const canvas = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xfbfbfa);
+const camera = new THREE.PerspectiveCamera(32, 1, 5, 20000);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.minDistance = 60; controls.maxDistance = 6000;
+scene.add(new THREE.HemisphereLight(0xffffff, 0xd8dae0, 1.6));
+const key = new THREE.DirectionalLight(0xffffff, 1.8); key.position.set(-900, 2600, 1600); key.target.position.set(0, 700, 150);
+key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -1300, right: 1300, top: 1300, bottom: -1300, near: 200, far: 6000 });
+key.shadow.bias = -0.0004; key.shadow.normalBias = 1.5;
+scene.add(key, key.target);
+const fill = new THREE.DirectionalLight(0xffffff, 0.55); fill.position.set(900, 700, -900); scene.add(fill);
+
+const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0, ...o });
+function mesh(geo, material, shadow = true) { const m = new THREE.Mesh(geo, material); m.castShadow = shadow; m.receiveShadow = true; return m; }
+function canvasTex(w, h, draw) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+
+// floor and table (the table is dark, as in my photos)
+const floor = mesh(new THREE.CircleGeometry(2600, 64), mat(0xf0efeb, { roughness: 0.95 }), false); floor.rotation.x = -Math.PI / 2; scene.add(floor);
+const TABLE_Y = 740;
+const tableTop = mesh(new THREE.BoxGeometry(1200, 30, 700), mat(0x2c2d31, { roughness: 0.55 })); tableTop.position.set(0, TABLE_Y - 15, 0); scene.add(tableTop);
+for (const [x, z] of [[-550, -300], [550, -300], [-550, 300], [550, 300]]) { const l = mesh(new THREE.BoxGeometry(40, TABLE_Y - 30, 40), mat(0x3a3b40)); l.position.set(x, (TABLE_Y - 30) / 2, z); scene.add(l); }
+
+// ---------- the camera (same parts as the assembly page) ----------
+const CAM = V3(0, TABLE_Y + 55.94, 150);                       // walls' lowest edge rests on the table
+const cam = new THREE.Group(); cam.position.copy(CAM); scene.add(cam);
+const C = [-3.5, 154, 30];
+const W = (x, y, z) => V3(x - C[0], y - C[1], z - C[2]);
+const SHELL = 0xf1f0ec;
+function boxAt(sx, sy, sz, p, material) { const m = mesh(new THREE.BoxGeometry(sx, sy, sz), material); m.position.copy(p); return m; }
+function cylZ(r, h, p, material, seg = 24) { const m = mesh(new THREE.CylinderGeometry(r, r, h, seg), material); m.rotation.x = Math.PI / 2; m.position.copy(p); return m; }
+function shellPart(data) {
+  const pos = new Float32Array(Uint8Array.from(atob(data.pos), c => c.charCodeAt(0)).buffer);
+  const idx = new Uint16Array(Uint8Array.from(atob(data.idx), c => c.charCodeAt(0)).buffer);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+  const group = new THREE.Group();
+  group.add(mesh(toCreasedNormals(g, Math.PI / 7), mat(SHELL, { roughness: 0.5, transparent: true, opacity: 0.93, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })));
+  group.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 28), new THREE.LineBasicMaterial({ color: 0xa6a8ad })));
+  return group;
+}
+const metal = mat(0x9a9da3, { metalness: 0.55, roughness: 0.35 });
+function screw(x, y, zHead, dir, len) {
+  const g = new THREE.Group();
+  g.add(cylZ(1.9, 1.3, V3(0, 0, -dir * 0.65), metal), cylZ(1.0, len, V3(0, 0, dir * len / 2), metal, 12));
+  g.position.copy(W(x, y, zHead)); return g;
+}
+function insides() {
+  const g = new THREE.Group();
+  g.add(boxAt(30, 65, 1.6, W(-50, 157.5, 12.8), mat(0x1f6b3d)));                       // Pi Zero 2 W
+  const w = 87.4, d = 89.6, r = 16, s = new THREE.Shape();                               // T02
+  s.moveTo(-w / 2 + r, -d / 2); s.lineTo(w / 2 - r, -d / 2); s.quadraticCurveTo(w / 2, -d / 2, w / 2, -d / 2 + r);
+  s.lineTo(w / 2, d / 2 - r); s.quadraticCurveTo(w / 2, d / 2, w / 2 - r, d / 2); s.lineTo(-w / 2 + r, d / 2);
+  s.quadraticCurveTo(-w / 2, d / 2, -w / 2, d / 2 - r); s.lineTo(-w / 2, -d / 2 + r); s.quadraticCurveTo(-w / 2, -d / 2, -w / 2 + r, -d / 2);
+  const body = mesh(new THREE.ExtrudeGeometry(s, { depth: 39.2, bevelEnabled: false, curveSegments: 10 }), mat(0xe6e3dc, { roughness: 0.7 }));
+  body.position.copy(W(14.17, 154.13, 0.4)); g.add(body);
+  return g;
+}
+// the OLED screen: 128 × 64 dots
+const oled = document.createElement("canvas"); oled.width = 128; oled.height = 64;
+const octx = oled.getContext("2d");
+const oledTex = new THREE.CanvasTexture(oled); oledTex.colorSpace = THREE.SRGBColorSpace;
+oledTex.magFilter = THREE.NearestFilter; oledTex.minFilter = THREE.LinearFilter; oledTex.generateMipmaps = false;
+function boards() {
+  const g = new THREE.Group(); const black = mat(0x101012);
+  g.add(boxAt(27.3, 27.8, 1.2, W(-26.95, 152.55, 58.0), mat(0x1b2a55)));
+  g.add(boxAt(26, 17, 1.4, W(-26.95, 154.8, 59.3), black));
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(22, 11), new THREE.MeshBasicMaterial({ map: oledTex, toneMapped: false }));
+  scr.position.copy(W(-26.95, 154.8, 63.2)); g.add(scr);                                // just in front of the top plate's window
+  g.add(boxAt(25, 24, 1, W(4.55, 154.55, 57.9), mat(0x1f6b3d)));
+  g.add(boxAt(8.5, 8.5, 5.5, W(4.55, 152.05, 61.15), black));
+  g.add(cylZ(3, 0.4, W(4.55, 152.05, 64.1), mat(0x1c2433, { metalness: 0.5, roughness: 0.15 })));
+  g.add(boxAt(12, 18, 1, W(27, 158.3, 57.9), mat(0x23252a)));
+  return g;
+}
+function tube(points, r, color) {
+  const curve = new THREE.CatmullRomCurve3(points.map(p => W(...p)));
+  return mesh(new THREE.TubeGeometry(curve, 80, r, 8, false), mat(color, { roughness: 0.45 }));
+}
+let plunger;
+function breadboard() {
+  const g = new THREE.Group();
+  const top = canvasTex(256, 192, (x, w, h) => {
+    x.fillStyle = "#efe8d6"; x.fillRect(0, 0, w, h); x.fillStyle = "#6b675d";
+    for (let i = 0; i < 17; i++) for (let j = 0; j < 10; j++) x.fillRect(14 + i * 13.6, 18 + j * 15.5 + (j > 4 ? 10 : 0), 4, 4);
+  });
+  const side = mat(0xefe8d6);
+  const bb = mesh(new THREE.BoxGeometry(47, 8.5, 35), [side, side, new THREE.MeshStandardMaterial({ map: top, roughness: 0.8 }), side, side, side]);
+  bb.position.copy(W(-112, 102.31, 22)); g.add(bb);
+  g.add(boxAt(6, 3.5, 6, W(-106, 108.3, 22), mat(0x1a1a1c)));
+  plunger = mesh(new THREE.CylinderGeometry(1.75, 1.75, 1.6, 20), mat(0x2b2b2e)); plunger.position.copy(W(-106, 110.8, 22)); g.add(plunger);
+  plunger.userData.y = plunger.position.y;
+  return g;
+}
+function buildCamera(P) {
+  for (const k of ["bottom", "frame", "walls", "carrier", "top"]) cam.add(shellPart(P[k]));
+  cam.add(insides(), boards(), breadboard());
+  [[-61.5, 128.5], [-61.5, 186.5], [-38.5, 128.5], [-38.5, 186.5]].forEach(([x, y]) => cam.add(screw(x, y, 14.9, -1, 6)));
+  [[-27, 113], [-27, 195.2], [55.07, 112.93], [54.6, 195.4], [-66.1, 104.43], [-66.1, 203.57], [59.1, 104.43], [59.1, 203.57]]
+    .forEach(([x, y]) => cam.add(screw(x, y, -2.7, 1, 8)));
+  [[-38.95, 140.55], [-38.95, 164.55], [-14.95, 140.55], [-14.95, 164.55], [-5.95, 152.05], [-5.95, 164.55], [15.05, 152.05], [15.05, 164.55],
+   [24.3, 152.3], [24.3, 164.3], [-66.1, 104.43], [-66.1, 203.57], [59.1, 104.43], [59.1, 203.57]].forEach(([x, y]) => cam.add(screw(x, y, 62.7, -1, 8)));
+  cam.add(tube([[-39.5, 168.8, 15.4], [-48, 169, 24], [-64, 167, 30], [-73.1, 166.5, 30], [-86, 166, 30], [-99, 140, 26], [-104, 112, 23], [-105, 107.5, 22.6]], 0.75, 0xf2c230));
+  cam.add(tube([[-39.5, 171.3, 15.4], [-49, 172, 25], [-64, 166, 29.5], [-73.1, 165.5, 29.5], [-87, 164, 28], [-102, 138, 22], [-108, 112, 21], [-108.5, 107.5, 21.4]], 0.75, 0xe2a23a));
+}
+const OLED_W = cam.position.clone().add(W(-26.95, 154.8, 63.2));
+const BUTTON = cam.position.clone().add(W(-106, 111.6, 22));
+
+// ---------- souvenir box (a stand-in) ----------
+const BOX = V3(330, TABLE_Y + 55, 200);
+const souvenir = mesh(new THREE.BoxGeometry(75, 110, 75), mat(0xd8c3a3, { roughness: 0.85 })); souvenir.position.copy(BOX); scene.add(souvenir);
+
+// ---------- the label: the real one from this memory ----------
+const LABEL_H = 48 * 521 / 384;                                 // 384 × 521 dots at 203 dpi: 48 mm wide
+const labelTex = new THREE.TextureLoader().load("label.png");
+labelTex.colorSpace = THREE.SRGBColorSpace; labelTex.magFilter = THREE.NearestFilter; labelTex.anisotropy = 8;
+const label = mesh(new THREE.PlaneGeometry(48, LABEL_H), new THREE.MeshStandardMaterial({ map: labelTex, side: THREE.DoubleSide, roughness: 0.85, color: 0xfdfdfb }));
+scene.add(label);
+const qBack = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI, 0)), qFront = new THREE.Quaternion();
+const SLOT_X = 17.5, SLOT_Y = -6, SLOT_Z = -35;                                         // just behind the slot in the back (bottom plate)
+const L_ATTACHED = cam.position.clone().add(V3(SLOT_X, SLOT_Y + LABEL_H / 2, SLOT_Z));
+const L_TORN = L_ATTACHED.clone().add(V3(0, 75, -10));
+const L_CHEST = V3(90, 1110, 330);
+const L_BOX = V3(BOX.x, BOX.y + 5, BOX.z + 37.5 + 0.7);
+// the code on the label, in the label's own millimetres (bars from dot 32 to 334 across, 302 to 434 down)
+const CODE_CORNERS = [[32, 302], [334, 302], [32, 434], [334, 434]].map(([x, y]) => V3(x / 8 - 24, LABEL_H / 2 - y / 8, 0));
+
+const T_PRINT = [18, 24.5];
+function labelPose(T) {
+  if (T < T_PRINT[0]) return null;
+  if (T < T_PRINT[1]) return { print: (T - T_PRINT[0]) / (T_PRINT[1] - T_PRINT[0]) };
+  if (T < 31.8) return { c: L_ATTACHED, q: qBack };
+  if (T < 32.5) return { c: L_ATTACHED.clone().lerp(L_TORN, span(T, 31.8, 32.5)), q: qBack };
+  if (T < 35) { const k = span(T, 32.5, 34.5); return { c: L_TORN.clone().lerp(L_CHEST, k), q: qBack.clone().slerp(qFront, k) }; }
+  if (T < 37.2) return { c: L_CHEST.clone().lerp(L_BOX, span(T, 35, 37.2)), q: qFront };
+  return { c: L_BOX, q: qFront };
+}
+function placeLabel(T) {
+  const p = labelPose(T); label.visible = !!p; if (!p) return;
+  if (p.print !== undefined) {
+    const k = Math.max(0.002, p.print);
+    label.position.copy(cam.position).add(V3(SLOT_X, SLOT_Y + LABEL_H * k / 2, SLOT_Z)); label.quaternion.copy(qBack);
+    label.scale.set(1, k, 1); labelTex.repeat.set(1, k); labelTex.offset.set(0, 1 - k);
+  } else {
+    label.position.copy(p.c); label.quaternion.copy(p.q); label.scale.set(1, 1, 1); labelTex.repeat.set(1, 1); labelTex.offset.set(0, 0);
+  }
+}
+
+// ---------- the phone (a stand-in) and its screen ----------
+const phone = new THREE.Group(); scene.add(phone);
+{
+  const w = 72, h = 150, r = 10, s = new THREE.Shape();
+  s.moveTo(-w / 2 + r, -h / 2); s.lineTo(w / 2 - r, -h / 2); s.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r); s.lineTo(w / 2, h / 2 - r);
+  s.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2); s.lineTo(-w / 2 + r, h / 2); s.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r);
+  s.lineTo(-w / 2, -h / 2 + r); s.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
+  const g = new THREE.ExtrudeGeometry(s, { depth: 7, bevelEnabled: true, bevelThickness: 0.6, bevelSize: 0.6, bevelSegments: 2, curveSegments: 12 }); g.translate(0, 0, -3.5);
+  phone.add(mesh(g, mat(0x1d1e22, { roughness: 0.4 })));
+  phone.add(boxAt(24, 24, 1.6, V3(-17, 55, -4.4), mat(0x2a2b30, { roughness: 0.35 })));
+  phone.add(cylZ(4.2, 1.2, V3(-21, 59, -5.3), mat(0x0c0d10, { roughness: 0.1 })));
+}
+const SCR_W = 390, SCR_H = 844, S2 = 2;                         // the phone's screen in CSS pixels, drawn at 2×
+const rt = new THREE.WebGLRenderTarget(SCR_W, SCR_H, { samples: 4 });
+const feed = new THREE.Mesh(new THREE.PlaneGeometry(66, 66 * SCR_H / SCR_W), new THREE.MeshBasicMaterial({ map: rt.texture, toneMapped: false }));
+feed.position.z = 4.25; phone.add(feed);
+const ui = document.createElement("canvas"); ui.width = SCR_W * S2; ui.height = SCR_H * S2;
+const uctx = ui.getContext("2d"); document.getElementById("phoneInset").appendChild(ui);
+const uiTex = new THREE.CanvasTexture(ui); uiTex.colorSpace = THREE.SRGBColorSpace; uiTex.anisotropy = 8;
+const uiPlane = new THREE.Mesh(new THREE.PlaneGeometry(66, 66 * SCR_H / SCR_W), new THREE.MeshBasicMaterial({ map: uiTex, transparent: true, toneMapped: false }));
+uiPlane.position.z = 4.35; phone.add(uiPlane);
+const phoneCam = new THREE.PerspectiveCamera(62, SCR_W / SCR_H, 5, 6000);
+
+function orient(z, upHint) {
+  z = z.clone().normalize(); const x = upHint.clone().cross(z).normalize(); const y = z.clone().cross(x);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+}
+const SCAN_N = V3(0, 0.55, 0.83).normalize();
+const P_LOW = { c: V3(200, 930, 470), q: orient(V3(0, 0.85, 0.5), V3(0, 0, -1)) };
+const LENS = V3(-21, 59, -6);                                  // the phone's camera, in the phone's own millimetres
+const P_SCAN = { q: orient(SCAN_N, V3(0, 1, 0)) };
+P_SCAN.c = L_BOX.clone().addScaledVector(SCAN_N, 108).sub(V3(LENS.x, LENS.y, 0).applyQuaternion(P_SCAN.q));   // the lens looks straight at the label
+const VIEW_N = V3(0.42, 0.72, 0.55).normalize();
+const P_VIEW = { c: V3(175, 1120, 430), q: orient(VIEW_N, V3(0, 1, 0)) };
+function phonePose(T) {
+  if (T < 39.5) return null;
+  if (T < 40.2) return { c: P_LOW.c, q: P_LOW.q, s: span(T, 39.5, 40.2) };
+  if (T < 41.6) { const k = span(T, 40.2, 41.6); return { c: P_LOW.c.clone().lerp(P_SCAN.c, k), q: P_LOW.q.clone().slerp(P_SCAN.q, k), s: 1 }; }
+  if (T < 46) return { c: P_SCAN.c.clone().add(V3(Math.sin(T * 2.1) * 1.6, Math.sin(T * 1.7) * 1.2, 0)), q: P_SCAN.q, s: 1 };
+  const k = span(T, 46, 47.6); return { c: P_SCAN.c.clone().lerp(P_VIEW.c, k), q: P_SCAN.q.clone().slerp(P_VIEW.q, k), s: 1 };
+}
+const T_SCREEN_ON = 40.6, T_FOUND = 43.6, T_SHEET = 46.2;
+
+// ---------- the person (a stand-in) ----------
+const SHIRT = mat(0x6e5468, { roughness: 0.85 }), TROUSERS = mat(0x2f3238, { roughness: 0.85 }), SKIN = mat(0xe0c9b4, { roughness: 0.7 }),
+      HAIR = mat(0x24201e, { roughness: 0.9 }), SHOE = mat(0x1f2023, { roughness: 0.6 }), FRAME = mat(0x3b3d42, { roughness: 0.4 });
+const person = new THREE.Group(); scene.add(person);
+const cyl = (r1, r2, m) => { const o = mesh(new THREE.CylinderGeometry(r2, r1, 1, 20), m); person.add(o); return o; };   // r1 at the start, r2 at the end
+const ball = (r, m) => { const o = mesh(new THREE.SphereGeometry(r, 20, 14), m); person.add(o); return o; };
+const torso = mesh(new THREE.LatheGeometry([[0, -10], [125, -5], [150, 40], [140, 170], [158, 320], [165, 395], [140, 440], [70, 466], [0, 470]].map(([r, y]) => new THREE.Vector2(r, y)), 28), SHIRT);
+const hips = mesh(new THREE.CylinderGeometry(148, 150, 150, 28), TROUSERS);
+torso.matrixAutoUpdate = hips.matrixAutoUpdate = false; person.add(torso, hips);
+const neck = cyl(44, 42, SKIN);
+const head = new THREE.Group(); person.add(head);
+{
+  const h = mesh(new THREE.SphereGeometry(96, 28, 20), SKIN); h.scale.set(0.92, 1.1, 1); head.add(h);
+  const hair = mesh(new THREE.SphereGeometry(100, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.52), HAIR); hair.scale.set(0.93, 1.1, 1.02); hair.rotation.x = -0.55; hair.position.y = 6; head.add(hair);
+  for (const sx of [-1, 1]) { const g = mesh(new THREE.TorusGeometry(17, 2.2, 8, 24), FRAME); g.position.set(sx * 31, 8, 90); head.add(g); }
+  const bridge = mesh(new THREE.CylinderGeometry(1.6, 1.6, 26, 8), FRAME); bridge.rotation.z = Math.PI / 2; bridge.position.set(0, 10, 94); head.add(bridge);
+}
+function arm() { return { sh: ball(60, SHIRT), sleeve: cyl(52, 46, SHIRT), up: cyl(40, 35, SKIN), el: ball(35, SKIN), fo: cyl(35, 29, SKIN), hand: ball(1, SKIN) }; }
+function leg() { return { hip: ball(70, TROUSERS), th: cyl(72, 56, TROUSERS), kn: ball(55, TROUSERS), sh: cyl(54, 44, TROUSERS), foot: mesh(new THREE.BoxGeometry(100, 70, 250), SHOE) }; }
+const arms = [arm(), arm()], legs = [leg(), leg()];
+legs.forEach(l => person.add(l.foot));
+const Y = V3(0, 1, 0);
+function limb(o, A, B) {
+  const d = B.clone().sub(A); const L = d.length();
+  o.position.copy(A).add(B).multiplyScalar(0.5); o.quaternion.setFromUnitVectors(Y, d.divideScalar(L)); o.scale.set(1, L, 1);
+}
+function ik(S, T, a, b, pole) {
+  const d = T.clone().sub(S); const L = clamp(d.length(), Math.abs(a - b) + 1, a + b - 0.5); d.normalize();
+  const cosA = (a * a + L * L - b * b) / (2 * a * L), sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+  const p = pole.clone().addScaledVector(d, -pole.dot(d)).normalize();
+  return [S.clone().addScaledVector(d, a * cosA).addScaledVector(p, a * sinA), S.clone().addScaledVector(d, L)];
+}
+function setBasis(o, pos, x, y, z, sz = 1) {
+  o.matrix.makeBasis(x, y, z).multiply(new THREE.Matrix4().makeScale(1, 1, sz)).setPosition(pos); o.matrixWorldNeedsUpdate = true;
+}
+const ROOT = V3(80, 0, 530);
+const lookNow = V3(0, 900, 150);
+function posePerson(st) {
+  const f = V3(Math.sin(st.yaw), 0, -Math.cos(st.yaw)), r = V3(Math.cos(st.yaw), 0, Math.sin(st.yaw)), u = Y;
+  const P = ROOT.clone().addScaledVector(u, 960).addScaledVector(f, -80 * Math.sin(st.lean));
+  const d = u.clone().multiplyScalar(Math.cos(st.lean)).addScaledVector(f, Math.sin(st.lean));
+  const back = r.clone().cross(d).normalize(), side = d.clone().cross(back);
+  setBasis(torso, P.clone().addScaledVector(d, -20), side, d, back, 0.62);
+  setBasis(hips, P.clone().addScaledVector(u, -50), r, u, r.clone().cross(u), 0.64);
+  const S = P.clone().addScaledVector(d, 420);
+  const N = S.clone().addScaledVector(d, 40);
+  const hd = u.clone().multiplyScalar(Math.cos(st.lean * 0.5)).addScaledVector(f, Math.sin(st.lean * 0.5));
+  const H = N.clone().addScaledVector(hd, 125);
+  limb(neck, S.clone().addScaledVector(d, -20), N.clone().addScaledVector(hd, 40));
+  head.position.copy(H); lookNow.lerp(st.look, 0.08); head.lookAt(lookNow);
+  // arms: 0 = left (-x side when facing -z), 1 = right
+  [-1, 1].forEach((sg, i) => {
+    const a = arms[i], Sh = S.clone().addScaledVector(r, sg * 182).addScaledVector(u, -18);
+    const rest = Sh.clone().addScaledVector(r, sg * 40).addScaledVector(u, -560).addScaledVector(f, 40);
+    const target = rest.clone().lerp(st.hands[i] || rest, st.handW[i]);
+    const pole = r.clone().multiplyScalar(sg * 0.55).addScaledVector(u, -0.6).addScaledVector(f, -0.55);
+    const [E, Hd] = ik(Sh, target, 300, 330, pole);
+    const fd = Hd.clone().sub(E).normalize(), wrist = Hd.clone().addScaledVector(fd, -42);
+    a.sh.position.copy(Sh); limb(a.sleeve, Sh, Sh.clone().lerp(E, 0.5)); limb(a.up, Sh, E); a.el.position.copy(E); limb(a.fo, E, wrist);
+    a.hand.position.copy(Hd); a.hand.quaternion.setFromUnitVectors(Y, fd); a.hand.scale.set(38, 54, 26);
+  });
+  [-1, 1].forEach((sg, i) => {
+    const l = legs[i], Hp = P.clone().addScaledVector(r, sg * 92).addScaledVector(u, -40);
+    const A = ROOT.clone().addScaledVector(r, sg * 110).addScaledVector(u, 85);
+    const [K] = ik(Hp, A, 430, 420, f);
+    l.hip.position.copy(Hp); limb(l.th, Hp, K); l.kn.position.copy(K); limb(l.sh, K, A);
+    l.foot.position.copy(A).addScaledVector(f, 70).addScaledVector(u, -50); l.foot.quaternion.setFromAxisAngle(Y, -st.yaw);
+  });
+}
+function keys(T, list) {                                       // smooth steps between [time, value] keys
+  if (T <= list[0][0]) return list[0][1];
+  for (let i = 1; i < list.length; i++) if (T <= list[i][0]) return list[i - 1][1] + (list[i][1] - list[i - 1][1]) * span(T, list[i - 1][0], list[i][0]);
+  return list[list.length - 1][1];
+}
+const LEAN = [[0, 0.16], [3.5, 0.16], [4.6, 0.42], [5.2, 0.42], [6.5, 0.2], [30.5, 0.2], [31.6, 0.38], [32.6, 0.3], [34.5, 0.16], [35.2, 0.2], [36.9, 0.36], [37.8, 0.34], [39.4, 0.18], [41.4, 0.3], [46, 0.3], [47.6, 0.14]];
+const YAW = [[0, 0], [34.6, 0], [35.8, 0.3]];
+function personState(T) {
+  const st = { lean: keys(T, LEAN), yaw: keys(T, YAW), hands: [null, null], handW: [0, 0], look: OLED_W };
+  // left hand: the press
+  const hover = BUTTON.clone().add(V3(-4, 72, 22)), press = BUTTON.clone().add(V3(-4, 40, 14));
+  if (T >= 3.5 && T < 6.5) {
+    st.handW[0] = T < 4.7 ? span(T, 3.5, 4.7) : T < 5.2 ? 1 : 1 - span(T, 5.2, 6.5);
+    st.hands[0] = T < 4.7 || T > 5.2 ? hover : T < 4.85 ? hover.clone().lerp(press, span(T, 4.7, 4.85)) : press.clone().lerp(hover, span(T, 4.85, 5.2));
+  }
+  // right hand: the label, then the phone
+  const lp = labelPose(T);
+  if (T >= 30.5 && T < 39.5 && lp && lp.c) {
+    st.hands[1] = lp.c.clone().add(V3(0, 28, 12).applyQuaternion(lp.q));
+    st.handW[1] = T < 31.8 ? span(T, 30.5, 31.8) : T < 37.4 ? 1 : 1 - span(T, 37.4, 39.2);
+  }
+  const pp = phonePose(T);
+  if (pp) { st.hands[1] = pp.c.clone().add(V3(0, -50, -13).applyQuaternion(pp.q)); st.handW[1] = span(T, 39.5, 40.3); }
+  // where the head looks
+  if (T >= 3.5 && T < 5.1) st.look = BUTTON;
+  else if (T >= 30.5 && T < 34.6 && lp && lp.c) st.look = lp.c;
+  else if (T >= 34.6 && T < 39.5) st.look = L_BOX;
+  else if (pp) st.look = pp.c;
+  return st;
+}
+
+// ---------- what the camera's screen shows (from the camera's program) ----------
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const scratch = document.createElement("canvas"); scratch.width = 128; scratch.height = 64;
+const sctx = scratch.getContext("2d", { willReadFrequently: true });
+const tcan = document.createElement("canvas"); tcan.width = 128; tcan.height = 64;
+const tctx = tcan.getContext("2d", { willReadFrequently: true });
+const video = document.getElementById("mem");
+function previewBits(bits) {                                   // the live picture in dots, as label.dots_photo draws it
+  if (video.readyState < 2) { bits.fill(0); return; }
+  const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(128 / vw, 64 / vh);
+  sctx.drawImage(video, (128 - vw * s) / 2, (64 - vh * s) / 2, vw * s, vh * s);
+  const d = sctx.getImageData(0, 0, 128, 64).data, g = new Float32Array(8192), hist = new Uint32Array(256);
+  for (let i = 0; i < 8192; i++) { const v = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]; g[i] = v; hist[v | 0]++; }
+  let lo = 0, hi = 255, acc = 0; const cut = 8192 * 0.02;
+  for (; lo < 255; lo++) { acc += hist[lo]; if (acc > cut) break; } acc = 0;
+  for (; hi > 0; hi--) { acc += hist[hi]; if (acc > cut) break; }
+  const span_ = Math.max(1, hi - lo);
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) {
+    const i = y * 128 + x, v = clamp((g[i] - lo) / span_, 0, 1);
+    bits[i] = Math.pow(v, 0.75) < (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16 ? 0 : 1;
+  }
+}
+function textBits(bits, lines, size = 14) {
+  tctx.fillStyle = "#000"; tctx.fillRect(0, 0, 128, 64); tctx.fillStyle = "#fff"; tctx.font = `500 ${size}px "IBM Plex Mono"`; tctx.textBaseline = "top";
+  lines.forEach((l, i) => tctx.fillText(l, 2, 2 + i * (size + 3)));
+  const d = tctx.getImageData(0, 0, 128, 64).data; for (let i = 0; i < 8192; i++) bits[i] = d[i * 4] > 120 ? 1 : 0;
+}
+function badgeBits(bits, text, size = 14) {                    // a black box with white text, top right: the countdown
+  tctx.font = `500 ${size}px "IBM Plex Mono"`; const w = Math.round(tctx.measureText(text).width) + 8;
+  tctx.fillStyle = "#000"; tctx.fillRect(0, 0, 128, 64); tctx.fillStyle = "#fff"; tctx.textBaseline = "top"; tctx.fillText(text, 128 - w + 4, 1);
+  const d = tctx.getImageData(0, 0, 128, 64).data;
+  for (let y = 0; y <= size + 5; y++) for (let x = 128 - w; x < 128; x++) { const i = y * 128 + x; bits[i] = d[i * 4] > 120 ? 1 : 0; }
+}
+const bits = new Uint8Array(8192), oimg = octx.createImageData(128, 64);
+const insetCtx = document.getElementById("insetCanvas").getContext("2d");
+let lastKey = "", lastPreview = 0;
+function oledState(T) {
+  if (T >= 5 && T < 15) return { preview: true, badge: `REC ${Math.floor(10 - (T - 5)) + 1}`.replace("REC 11", "REC 10") };
+  if (T >= 15 && T < 17) return { lines: ["MAKING", "THE LABEL…"] };
+  if (T >= 17 && T < 25.5) return { lines: ["PRINTING…"] };
+  if (T >= 25.5 && T < 27.8) return { lines: ["UPLOADING…"] };
+  if (T >= 27.8 && T < 30.3) return { lines: ["DONE", "261215000416"], size: 13 };
+  return { preview: true };
+}
+function drawOled(T, now) {
+  const s = oledState(T), k = JSON.stringify(s);
+  if (!s.preview && k === lastKey) return;
+  if (s.preview && now - lastPreview < 60 && k === lastKey) return;
+  lastKey = k; lastPreview = now;
+  if (s.preview) { previewBits(bits); if (s.badge) badgeBits(bits, s.badge); } else textBits(bits, s.lines, s.size || 14);
+  for (let i = 0; i < 8192; i++) { const on = bits[i]; oimg.data[i * 4] = on ? 228 : 6; oimg.data[i * 4 + 1] = on ? 238 : 7; oimg.data[i * 4 + 2] = on ? 255 : 10; oimg.data[i * 4 + 3] = 255; }
+  octx.putImageData(oimg, 0, 0); oledTex.needsUpdate = true;
+  insetCtx.imageSmoothingEnabled = false; insetCtx.drawImage(oled, 0, 0, 256, 128);
+}
+
+// ---------- what the phone shows (from my website) ----------
+const NIGHT = "#0d0f13", PAPER = "#f3f4f6", MUTED = "#a3aab6", LINE = "#2c313b", FOUND = "#9fe0b4";
+const labelImg = new Image(); labelImg.src = "label.png";
+function rrect(x, y, w, h, r) { uctx.beginPath(); uctx.roundRect(x, y, w, h, r); }
+function wrap(text, x, y, maxW, lh) {
+  const words = text.split(" "); let line = "", yy = y;
+  for (const w of words) { const t = line ? line + " " + w : w; if (uctx.measureText(t).width > maxW && line) { uctx.fillText(line, x, yy); line = w; yy += lh; } else line = t; }
+  uctx.fillText(line, x, yy);
+}
+function drawPhoneOff() { uctx.setTransform(S2, 0, 0, S2, 0, 0); uctx.fillStyle = "#050506"; uctx.fillRect(0, 0, SCR_W, SCR_H); uiTex.needsUpdate = true; }
+function drawScan(found, box) {
+  uctx.setTransform(S2, 0, 0, S2, 0, 0); uctx.clearRect(0, 0, SCR_W, SCR_H);
+  const fx = SCR_W * 0.06, fy = SCR_H * 0.18, fw = SCR_W * 0.88, fh = SCR_H * 0.52;
+  uctx.fillStyle = "rgba(13,15,19,0.35)"; uctx.beginPath(); uctx.rect(0, 0, SCR_W, SCR_H); uctx.roundRect(fx, fy, fw, fh, 14); uctx.fill("evenodd");
+  uctx.lineWidth = 2.5; uctx.strokeStyle = found ? FOUND : "rgba(243,244,246,0.85)"; rrect(fx, fy, fw, fh, 14); uctx.stroke();
+  if (found && box) { uctx.lineWidth = 4; uctx.strokeStyle = FOUND; rrect(box[0], box[1], box[2], box[3], 6); uctx.stroke(); }
+  uctx.font = '400 15px Jost'; uctx.fillStyle = PAPER; uctx.textAlign = "center"; uctx.textBaseline = "alphabetic";
+  uctx.shadowColor = "rgba(0,0,0,0.6)"; uctx.shadowBlur = 6;
+  wrap(found ? "Found 15.12.2026  00:04:16. Opening the memory…" : "Fill the frame with the label, upright or sideways.", SCR_W / 2, SCR_H - 128, SCR_W - 48, 21);
+  uctx.shadowBlur = 0; uctx.textAlign = "left";
+  uctx.fillStyle = "#1d1e22"; uctx.beginPath(); uctx.rect(0, 0, SCR_W, SCR_H); uctx.roundRect(0, 0, SCR_W, SCR_H, 40); uctx.fill("evenodd");   // the screen's round corners
+  uiTex.needsUpdate = true;
+}
+function drawSheet() {
+  uctx.setTransform(S2, 0, 0, S2, 0, 0); uctx.fillStyle = NIGHT; uctx.fillRect(0, 0, SCR_W, SCR_H);
+  const x = 20, w = SCR_W - 40; let y = 47 + 18;
+  uctx.fillStyle = MUTED; uctx.font = '400 12px Jost'; uctx.textBaseline = "top";
+  if ("letterSpacing" in uctx) uctx.letterSpacing = "1.7px"; uctx.fillText("SCANNED", x, y + 4); if ("letterSpacing" in uctx) uctx.letterSpacing = "0px";
+  uctx.fillStyle = PAPER; uctx.font = '500 26px "Bodoni Moda"'; uctx.fillText("KINGSTON", x, y + 20);
+  uctx.strokeStyle = LINE; uctx.lineWidth = 1; rrect(x + w - 82, y + 2, 82, 46, 23); uctx.stroke();
+  uctx.font = '500 16px Jost'; uctx.textAlign = "center"; uctx.fillText("Close", x + w - 41, y + 15); uctx.textAlign = "left";
+  y += 52 + 18;
+  const vh = w * 9 / 16; uctx.save(); rrect(x, y, w, vh, 12); uctx.clip(); uctx.fillStyle = "#000"; uctx.fillRect(x, y, w, vh);
+  if (video.readyState >= 2) uctx.drawImage(video, x, y, w, vh); uctx.restore();
+  y += vh + 18 + 20 + 18;
+  uctx.font = '400 14px Jost'; uctx.fillStyle = MUTED; uctx.fillText("When", x, y);
+  uctx.font = '400 14px "IBM Plex Mono"'; uctx.fillStyle = PAPER; if ("letterSpacing" in uctx) uctx.letterSpacing = "0.8px";
+  uctx.fillText("15.12.2026  00:04:16", x + 52, y); if ("letterSpacing" in uctx) uctx.letterSpacing = "0px";
+  y += 20 + 18;
+  if (labelImg.complete) { const lw = w, lh = lw * 521 / 384; uctx.fillStyle = "#fff"; rrect(x, y, lw, lh, 6); uctx.fill(); uctx.imageSmoothingEnabled = false; uctx.drawImage(labelImg, x, y, lw, lh); uctx.imageSmoothingEnabled = true; }
+  uiTex.needsUpdate = true;
+}
+const tmp = V3(0, 0, 0);
+function codeBox() {
+  phoneCam.updateMatrixWorld(); label.updateMatrixWorld();
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const c of CODE_CORNERS) {
+    tmp.copy(c).applyMatrix4(label.matrixWorld).project(phoneCam);
+    const sx = (tmp.x + 1) / 2 * SCR_W, sy = (1 - tmp.y) / 2 * SCR_H;
+    x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+  }
+  return [x0 - 6, y0 - 6, x1 - x0 + 12, y1 - y0 + 12];
+}
+function placePhone(T) {
+  const p = phonePose(T); phone.visible = !!p; if (!p) return "off";
+  phone.position.copy(p.c); phone.quaternion.copy(p.q); phone.scale.setScalar(Math.max(0.001, p.s));
+  phone.updateMatrixWorld();
+  phoneCam.position.copy(LENS.clone().applyMatrix4(phone.matrixWorld)); phoneCam.quaternion.copy(p.q);
+  return T < T_SCREEN_ON ? "off" : T < T_SHEET ? "scan" : "sheet";
+}
+
+// ---------- steps ----------
+const STEPS = [
+  { t: "How the camera is used", d: "One press makes a memory: a photo, ten seconds of video and sound, and a label. Any phone that scans the label plays it. This is a real one. Press Start.",
+    T: [0, 0], views: [{ at: 0, tg: [60, 980, 300], dir: [-1, 0.5, 0.55], r: 720 }], spin: true },
+  { t: "Frame the moment", d: "The screen on the front shows what the camera sees, in the same dots as the label’s photo.",
+    T: [0, 3.5], views: [{ at: 0, tg: [-20, 820, 195], dir: [-1, 0.25, 0.6], r: 150 }] },
+  { t: "Press once", d: "The button is on the breadboard. The press takes the photo, then ten seconds of video and sound; the screen counts down.",
+    T: [3.5, 17], views: [{ at: 0, tg: [-60, 880, 290], dir: [-1, 0.55, -0.35], r: 270 }] },
+  { t: "The label prints", d: "The screen says MAKING THE LABEL, then PRINTING. The T02 inside prints the label out of the slot in the back.",
+    T: [17, 25.5], views: [{ at: 0, tg: [10, 830, 110], dir: [-0.55, 0.3, -1], r: 125 }] },
+  { t: "Saved online", d: "UPLOADING, then DONE and the memory’s code: 261215000416, the date and time it was recorded.",
+    T: [25.5, 30.5], views: [{ at: 0, tg: [-23, 805, 182], dir: [-1, 0.3, 0.85], r: 115 }] },
+  { t: "Tear it off", d: "Tear the label off at the slot.",
+    T: [30.5, 35], views: [{ at: 0, tg: [60, 940, 230], dir: [1, 0.55, -0.55], r: 330 }] },
+  { t: "Stick it on the souvenir", d: "The label goes on the thing the memory belongs to. A plain box stands in for the souvenir here.",
+    T: [35, 39.5], views: [{ at: 0, tg: [230, 920, 330], dir: [1, 0.42, 0.75], r: 340 }] },
+  { t: "Later: scan it", d: "Any phone can scan the label on my website. The green box settles on the code, then the memory opens.",
+    T: [39.5, 46.2], views: [{ at: 0, tg: [250, 930, 360], dir: [1, 0.42, 0.55], r: 300 }] },
+  { t: "The memory plays", d: "The video and sound from that press: Kingston, 15 December 2026, 00:04:16.",
+    T: [46.2, 58], views: [{ at: 0, tg: [200, 1080, 420], dir: [1, 0.35, 0.75], r: 300 }] },
+];
+
+let step = 0, t0 = performance.now(), spin = true, userCam = false, viewIdx = -1, soundOn = true;
+let camAnim = null;
+function frameView() {
+  const H = innerHeight, Wd = innerWidth;
+  const panelH = document.getElementById("panel").offsetHeight + 14, headH = document.querySelector("header").offsetHeight + 6;
+  const narrow = Wd < 560, top = narrow ? headH : 70, availH = Math.max(160, H - panelH - top), cy = top + availH / 2;
+  camera.setViewOffset(Wd, H, 0, H / 2 - cy, Wd, H);
+  const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+  return Math.min(tv * availH / H, tv * Wd * 0.92 / H);
+}
+function startView(v, instant) {
+  const tg = V3(...v.tg), pos = V3(...v.dir).normalize().multiplyScalar(v.r / frameView()).add(tg);
+  if (instant) { camera.position.copy(pos); controls.target.copy(tg); camAnim = null; return; }
+  camAnim = { p0: camera.position.clone(), g0: controls.target.clone(), p1: pos, g1: tg, t: performance.now() };
+}
+function stepTime(now) { const s = STEPS[step]; return Math.min(s.T[1], s.T[0] + (now - t0) / 1000); }
+function goTo(n, instant = false) {
+  step = clamp(n, 0, STEPS.length - 1); t0 = performance.now(); userCam = false; viewIdx = -1; spin = !!STEPS[step].spin;
+  const s = STEPS[step];
+  document.getElementById("count").textContent = step === 0 ? "A real memory · Kingston, 15 December 2026" : `Step ${String(step).padStart(2, "0")} of ${STEPS.length - 1}`;
+  document.getElementById("title").textContent = s.t;
+  document.getElementById("text").textContent = s.d;
+  document.getElementById("back").disabled = step === 0;
+  document.getElementById("next").textContent = step === 0 ? "Start" : step === STEPS.length - 1 ? "Watch again" : "Next";
+  [...document.getElementById("dots").children].forEach((b, i) => { b.className = i + 1 === step ? "on" : i + 1 < step ? "done" : ""; });
+  document.getElementById("inset").classList.toggle("off", !(step >= 1 && step <= 4));
+  document.getElementById("phoneInset").classList.toggle("off", step < 7);
+  // the video: the camera's live picture until step 8, where it plays with its sound
+  if (step === 8) { video.loop = false; video.currentTime = 0; video.muted = !soundOn; video.play().catch(() => { video.muted = true; video.play().catch(() => {}); }); }
+  else { video.loop = true; video.muted = true; if (step === 2) video.currentTime = 0; video.play().catch(() => {}); }
+  recSynced = false;
+  if (instant) { startView(s.views[0], true); viewIdx = 0; }
+  document.documentElement.style.setProperty("--panel-h", document.getElementById("panel").offsetHeight + "px");
+  sizeInsets();
+}
+let recSynced = false;
+
+function frame(now) {
+  const T = stepTime(now), el = (now - t0) / 1000;
+  // the recording: the video restarts at the press, so the screen shows what is being recorded
+  if (step === 2 && T >= 5 && !recSynced) { video.currentTime = Math.max(0, T - 5); video.play().catch(() => {}); recSynced = true; }
+  const s = STEPS[step];
+  if (!userCam) {
+    let vi = 0; s.views.forEach((v, i) => { if (el >= v.at) vi = i; });
+    if (vi !== viewIdx) { viewIdx = vi; startView(s.views[vi]); }
+  }
+  if (camAnim) {
+    const k = ease((now - camAnim.t) / 1400);
+    camera.position.lerpVectors(camAnim.p0, camAnim.p1, k); controls.target.lerpVectors(camAnim.g0, camAnim.g1, k);
+    if (k >= 1) camAnim = null;
+  }
+  plunger.position.y = plunger.userData.y - (T > 4.78 && T < 5.05 ? 1.2 : 0);
+  posePerson(personState(T));
+  placeLabel(T);
+  const mode = placePhone(T);
+  drawOled(T, now);
+  if (mode === "off") { if (phone.visible) drawPhoneOff(); feed.visible = false; }
+  else if (mode === "scan") {
+    feed.visible = false; renderer.setRenderTarget(rt); renderer.render(scene, phoneCam); renderer.setRenderTarget(null); feed.visible = true;
+    drawScan(T >= T_FOUND, T >= T_FOUND ? codeBox() : null);
+  } else { feed.visible = false; drawSheet(); }
+  controls.autoRotate = spin; controls.autoRotateSpeed = 0.8;
+  controls.update(); renderer.render(scene, camera);
+  if (mode === "scan" && step >= 7) {                         // the phone camera's picture, under the inset's see-through screen
+    const b = ui.getBoundingClientRect(), x = b.left, y = innerHeight - b.bottom;
+    renderer.setScissorTest(true); renderer.setScissor(x, y, b.width, b.height); renderer.setViewport(x, y, b.width, b.height);
+    renderer.render(scene, phoneCam);
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight);
+  }
+}
+function tick(now) { frame(now); requestAnimationFrame(tick); }
+
+function sizeInsets() {                                       // the phone inset fills the space between the title and the panel
+  const narrow = innerWidth < 560, top = narrow ? document.querySelector("header").offsetHeight + 14 : 64;
+  const ph = clamp(innerHeight - (document.getElementById("panel").offsetHeight + 14) - top - 30, 150, 420);
+  document.documentElement.style.setProperty("--ph", ph + "px"); document.documentElement.style.setProperty("--pw", Math.round(ph * SCR_W / SCR_H) + "px");
+}
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; frameView(); camera.updateProjectionMatrix();
+  sizeInsets();
+  document.documentElement.style.setProperty("--panel-h", document.getElementById("panel").offsetHeight + "px");
+}
+addEventListener("resize", resize);
+const dots = document.getElementById("dots");
+for (let i = 1; i < STEPS.length; i++) { const b = document.createElement("button"); b.setAttribute("aria-label", `Step ${i}`); b.onclick = () => goTo(i); dots.appendChild(b); }
+document.getElementById("next").onclick = () => goTo(step === STEPS.length - 1 ? 1 : step + 1);
+document.getElementById("back").onclick = () => goTo(step - 1);
+document.getElementById("sound").onclick = (e) => {
+  soundOn = !soundOn; e.target.classList.toggle("on", soundOn); e.target.setAttribute("aria-pressed", soundOn); e.target.textContent = soundOn ? "Sound on" : "Sound off";
+  if (step === 8) video.muted = !soundOn;
+};
+addEventListener("keydown", (e) => { if (e.key === "ArrowRight") goTo(step + 1); if (e.key === "ArrowLeft") goTo(step - 1); });
+window.__shot = (n, s) => {                        // for checking: draw one moment at once
+  goTo(n, true); t0 = performance.now() - s * 1000;
+  const vs = STEPS[n].views; let vi = 0; vs.forEach((v, i) => { if (s >= v.at) vi = i; }); startView(vs[vi], true); viewIdx = vi;
+  frame(performance.now()); return "ok";
+};
+controls.addEventListener("start", () => { spin = false; userCam = true; camAnim = null; });
+
+Promise.all([
+  fetch("../assembly/parts.json").then(r => r.json()),
+  document.fonts.load('500 14px "IBM Plex Mono"'), document.fonts.load('400 14px "IBM Plex Mono"'),
+  document.fonts.load('500 26px "Bodoni Moda"'), document.fonts.load("400 15px Jost"), document.fonts.load("500 16px Jost"),
+]).then(([data]) => {
+  buildCamera(data.parts); resize(); goTo(0, true); document.getElementById("loading").remove(); requestAnimationFrame(tick);
+}).catch(err => { document.getElementById("loading").textContent = "Could not load the page: " + err; });
+</script>
+</body>
+</html>
