@@ -306,9 +306,12 @@ const neck = cyl(44, 42, SKIN);
 const head = new THREE.Group(); person.add(head);
 {
   const h = mesh(new THREE.SphereGeometry(96, 28, 20), SKIN); h.scale.set(0.92, 1.1, 1); head.add(h);
-  const hair = mesh(new THREE.SphereGeometry(100, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.52), HAIR); hair.scale.set(0.93, 1.1, 1.02); hair.rotation.x = -0.55; hair.position.y = 6; head.add(hair);
-  for (const sx of [-1, 1]) { const g = mesh(new THREE.TorusGeometry(17, 2.2, 8, 24), FRAME); g.position.set(sx * 31, 8, 90); head.add(g); }
-  const bridge = mesh(new THREE.CylinderGeometry(1.6, 1.6, 26, 8), FRAME); bridge.rotation.z = Math.PI / 2; bridge.position.set(0, 10, 94); head.add(bridge);
+  const hair = mesh(new THREE.SphereGeometry(103, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.46), HAIR); hair.scale.set(0.95, 1.08, 1.04); hair.rotation.x = -0.62; hair.position.set(0, 14, -4); head.add(hair);
+  for (const sx of [-1, 1]) {
+    const g = mesh(new THREE.TorusGeometry(16, 2.2, 8, 28), FRAME); g.position.set(sx * 30, 4, 92); head.add(g);
+    const arm = mesh(new THREE.BoxGeometry(2.4, 2.4, 80), FRAME); arm.position.set(sx * 46, 6, 52); arm.rotation.y = sx * 0.08; head.add(arm);
+  }
+  const bridge = mesh(new THREE.CylinderGeometry(1.6, 1.6, 28, 8), FRAME); bridge.rotation.z = Math.PI / 2; bridge.position.set(0, 7, 96); head.add(bridge);
 }
 function arm() { return { sh: ball(60, SHIRT), sleeve: cyl(52, 46, SHIRT), up: cyl(40, 35, SKIN), el: ball(35, SKIN), fo: cyl(35, 29, SKIN), hand: ball(1, SKIN) }; }
 function leg() { return { hip: ball(70, TROUSERS), th: cyl(72, 56, TROUSERS), kn: ball(55, TROUSERS), sh: cyl(54, 44, TROUSERS), foot: mesh(new THREE.BoxGeometry(100, 70, 250), SHOE) }; }
@@ -342,7 +345,9 @@ function posePerson(st) {
   const hd = u.clone().multiplyScalar(Math.cos(st.lean * 0.5)).addScaledVector(f, Math.sin(st.lean * 0.5));
   const H = N.clone().addScaledVector(hd, 125);
   limb(neck, S.clone().addScaledVector(d, -20), N.clone().addScaledVector(hd, 40));
-  head.position.copy(H); lookNow.lerp(st.look, 0.08); head.lookAt(lookNow);
+  head.position.copy(H); lookNow.lerp(st.look, 0.08);
+  const dv = lookNow.clone().sub(H), flat = Math.hypot(dv.x, dv.z);
+  head.rotation.set(-clamp(Math.atan2(dv.y, flat), -0.55, 0.3), Math.atan2(dv.x, dv.z), 0, "YXZ");
   // arms: 0 = left (-x side when facing -z), 1 = right
   [-1, 1].forEach((sg, i) => {
     const a = arms[i], Sh = S.clone().addScaledVector(r, sg * 182).addScaledVector(u, -18);
@@ -623,9 +628,9 @@ document.getElementById("sound").onclick = (e) => {
   if (step === 8) video.muted = !soundOn;
 };
 addEventListener("keydown", (e) => { if (e.key === "ArrowRight") goTo(step + 1); if (e.key === "ArrowLeft") goTo(step - 1); });
-window.__shot = (n, s) => {                        // for checking: draw one moment at once
+window.__shot = (n, s, view) => {                  // for checking: draw one moment at once
   goTo(n, true); t0 = performance.now() - s * 1000;
-  const vs = STEPS[n].views; let vi = 0; vs.forEach((v, i) => { if (s >= v.at) vi = i; }); startView(vs[vi], true); viewIdx = vi;
+  const vs = STEPS[n].views; let vi = 0; vs.forEach((v, i) => { if (s >= v.at) vi = i; }); startView(view || vs[vi], true); viewIdx = vi; if (view) userCam = true;
   frame(performance.now()); return "ok";
 };
 controls.addEventListener("start", () => { spin = false; userCam = true; camAnim = null; });
