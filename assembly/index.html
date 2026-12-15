@@ -218,15 +218,15 @@ function labelStrip() {
 
 // ---------- steps ----------
 const STEPS = [
-  { t: "How the camera goes together", d: "Shell v2: six printed parts held by M2 screws in printed threads, with no glue, so it opens for repairs. Press Start to build it step by step.", view: [-210, 120, 260], r: 120 },
+  { t: "How the camera goes together", d: "Shell v2: five printed parts held together by M2 screws in printed threads. Press Start to build it step by step.", view: [-210, 120, 260], r: 120 },
   { t: "Bottom plate", d: "The back of the camera. The label comes out of the paper slot. Four posts are for the Pi Zero.", view: [-150, 150, 250], r: 85 },
   { t: "Raspberry Pi Zero 2 W", d: "Four M2 screws hold it on the posts.", view: [-150, 150, 250], r: 85 },
   { t: "T02 printer, upside down", d: "Its paper outlet sits over the slot, so the label comes out of the back.", view: [-150, 150, 250], r: 85 },
   { t: "Printer frame", d: "It holds the T02 against the bottom plate. Four M2 screws go in from the back, into its posts.", view: [-200, 120, 200], r: 90 },
-  { t: "Four walls", d: "One printed piece, 139 × 112 × 60 mm. Four M2 screws go in from the back, into its corner posts.", view: [-210, 130, 230], r: 95 },
+  { t: "Four walls", d: "One printed piece, 139 × 112 × 60 mm, with a hole for the Pi’s power cable and one for the button’s wires. Four M2 screws go in from the back, into its corner posts.", view: [-210, 130, 230], r: 95 },
   { t: "Screen, camera and microphone", d: "The three boards sit on the board carrier’s posts: an OLED screen (SSD1306), Camera Module 3 and a microphone (SPH0645). A ribbon cable joins the camera to the Pi.", view: [-170, 150, 250], r: 90 },
   { t: "Top plate (A face)", d: "Windows for the screen, camera and microphone. Ten M2 screws go through the plate and the boards into the carrier, and four into the walls’ corners.", view: [-120, 90, 280], r: 90 },
-  { t: "Shutter button", d: "The button stays outside on a breadboard, so nothing is soldered. Its two wires go in through a hole in the wall to the Pi (GPIO 17 and ground).", view: [-300, 110, 180], r: 125 },
+  { t: "Shutter button", d: "The button stays on a breadboard outside the shell. Its two wires go in through a hole in the wall to the Pi (GPIO 17 and ground).", view: [-300, 110, 180], r: 125 },
   { t: "Finished", d: "One press: a photo, ten seconds of video and sound, and the label comes out of the back.", view: [-230, 120, -230], r: 115 },
 ];
 
@@ -290,7 +290,7 @@ function goTo(n, instant = false) {
   step = Math.max(0, Math.min(STEPS.length - 1, n)); t0 = performance.now();
   autoSpin = step === 0 || step === 9;
   const s = STEPS[step];
-  document.getElementById("count").textContent = step === 0 ? "Shell v2 · 26 screws, no glue" : `Step ${String(step).padStart(2, "0")} of ${STEPS.length - 1}`;
+  document.getElementById("count").textContent = step === 0 ? "Shell v2 · five printed parts · 26 M2 screws" : `Step ${String(step).padStart(2, "0")} of ${STEPS.length - 1}`;
   document.getElementById("title").textContent = s.t;
   document.getElementById("text").textContent = s.d;
   document.getElementById("back").disabled = step === 0;
